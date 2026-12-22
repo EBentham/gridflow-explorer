@@ -1,59 +1,51 @@
 # gridflow_explorer
 
-## What this is
+A local developer tool: a FastAPI backend wraps gridflow's `GridflowClient` and serves catalogued power and gas market data to a Vite React TypeScript app. One local DuckDB catalogue; no auth, no hosting, no cloud. `README.md` has the architecture and run commands.
 
-Local-first developer tool: a FastAPI backend wraps gridflow's
-`GridflowClient` and serves catalogued GB electricity-market data to a
-Vite React-TS app (live charts, gap-aware fetch). Single local DuckDB
-catalogue; no auth, no hosting, no cloud. See `README.md` for
-architecture and run commands.
+**Work on `milestone/v0.4`.** Pull requests target it; only the owner merges to `main`.
 
-## Session-start protocol
+## Commands
 
-1. Read the vault-context block injected at session start (head of the
-   vault's `00-active/now-gridflow-explorer.md`). Note the `-`/`_` quirk:
-   this repo dir is `gridflow_explorer`, the vault slug is
-   `gridflow-explorer`.
-2. When working inside a milestone, read `.planning/STATE.md` and the
-   active phase dir (if present — this repo runs lighter ceremony than
-   gridflow/gridflow_models; tiers per the global CLAUDE.md rubric still
-   apply).
-3. Ecosystem map, cross-repo seams, and source-of-truth order live in
-   gridflow's `CLAUDE.md` and the vault's `10-projects/README.md`.
+Backend, from `backend/`:
 
-## Hard rules
+```bash
+uv sync --extra dev
+uv run pytest -x -q
+uv lock --check
+uv run ruff check .
+uv run uvicorn app.main:app --reload
+```
 
-- **Reads gridflow's silver/gold via `GridflowClient` — never bypass it**
-  with raw paths into the data root, and never write to gridflow's layers
-  from here. The catalogue DuckDB file is this repo's only write surface.
-- Timestamps tz-aware UTC end to end; settlement-period and gas-day
-  semantics follow gridflow's rules — don't re-derive them here.
-- No live API ingestion from this repo without explicit user confirmation
-  (fetch-missing-days goes through gridflow's connectors and their rules).
+Frontend, from `frontend/` (Node 22):
+
+```bash
+npm ci
+npx tsc -b
+npm run lint
+npm run dev          # port 5173
+npm run build
+```
+
+With no data: `uv run gridflow init` creates an empty catalogue, and pages read "not held". `uv run gridflow pipeline <source> <dataset>` fetches one dataset. In Git Bash, prefix screenshot runs with `MSYS_NO_PATHCONV=1`.
+
+## Where things are
+
+- Backend `backend/app/`: `sources_spec.py` (the hand-maintained catalogue), `sources.py` (manifest and rows route), `rows.py` (validation, latest-vintage selection, downsampling), `deps.py` (guarded client), `jobs.py` and `fetch.py` (backfill), `forecasts.py`.
+- Frontend: a page is a config folder, `frontend/src/views/<source>/<family>/index.tsx`, discovered automatically. `frontend/src/views/README.md` is the page contract; read it before adding or changing a page. Shared code is in `views/_template`, `views/_data` and `src/design`.
+- `frontend/DESIGN.md` is the locked design. `NEEDS.md` files under `views/` list open gaps in the shared template.
+- gridflow is a pinned git dependency in `backend/pyproject.toml`.
+
+## Rules
+
+- **Read gridflow's data only through `GridflowClient`.** Never use raw paths into the data root and never write to gridflow's layers from here. The catalogue DuckDB file is this repo's only write surface. Validate inputs before opening the client.
+- One worker is deliberate: job state lives in the process. Row reads are capped at 4 at a time, and reads return 503 during a fetch.
+- Timestamps are timezone-aware UTC end to end. Settlement-period and gas-day rules come from gridflow; do not re-derive them.
+- A gap is never drawn as zero. Never guess a unit: write "unit unconfirmed".
+- Chartreuse is never a data colour.
+- A page does not fetch for itself and does not edit shared code.
+- An `ambiguous_series` 422 is by design: the page must set a group or filter.
+- No live API ingestion without the owner's explicit yes.
 
 ## Process
 
-- Never commit to `main`. Feature branches + PR only.
-- Conventional commits: `feat:` `fix:` `test:` `refactor:` `chore:` `docs:`.
-- The workflow layer (seat policy, tiers, W-9 review budgets, Sol
-  cross-model review via `codex-delegate`, guard hooks) is global — it
-  applies here exactly as in gridflow/gridflow_models. `.claude/` is
-  local-only and gitignored; hooks run on system Python (this repo has no
-  `.venv`).
-
-## Worktree gates
-
-Pipeline dispatchers and builders read this section for worktree setup and gates.
-
-- **No uv sync.** There is no root `pyproject.toml`, and worktrees have no `.venv`. Skip
-  the sync step.
-- **Backend tests:** from `<worktree>/backend`, run
-  `C:/Users/Bobbo/OneDrive/Desktop/Python/gridflow_explorer/backend/.venv/Scripts/python.exe -m pytest -x -q`.
-  The package is an editable install of the main checkout, and `python -m` puts the cwd
-  first on `sys.path`, so run it from `<worktree>/backend`.
-- **Ruff:** from `<worktree>/backend`, run
-  `C:/Users/Bobbo/OneDrive/Desktop/Python/gridflow_explorer/backend/.venv/Scripts/ruff.exe check .`
-  and `... ruff.exe format --check .`. Never bare `ruff`.
-- **mypy:** not enabled.
-- **Frontend:** in `<worktree>/frontend`, run `npm ci` once (retry with
-  `NODE_OPTIONS=--use-system-ca` on a TLS error), then `npm run build` and `npm run lint`.
+A branch and a pull request per change; conventional commits. Finish by showing the command that proves the change and its output. `.planning/`, if present locally, is history from an older workflow, not instructions.
