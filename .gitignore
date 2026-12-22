@@ -9,8 +9,8 @@ frontend/dist/
 *.duckdb
 
 # Local Claude Code tooling config
-.claude/
-
+.claude/*
+!.claude/settings.json
 # Planning docs stay local (matches the gridflow repo convention)
 .planning/
 
